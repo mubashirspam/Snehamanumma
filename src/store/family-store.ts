@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { createDemoFamily } from "@/lib/demo-data";
+import { createFamily, DATA_VERSION, FAMILY_NAME } from "@/lib/family-data";
 import { buildIndex, type FamilyIndex } from "@/lib/family";
 import type { EdgeStyle, Orientation, Person } from "@/lib/types";
 
@@ -24,7 +24,7 @@ interface FamilyState {
   deletePerson: (id: string) => void;
   setSettings: (patch: Partial<Settings>) => void;
   replaceAll: (people: Person[], familyName?: string) => void;
-  resetDemo: () => void;
+  resetFamily: () => void;
 }
 
 const newId = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -40,8 +40,8 @@ export const DEFAULT_SETTINGS: Settings = {
 export const useFamilyStore = create<FamilyState>()(
   persist(
     (set) => ({
-      familyName: "Snehamanumma",
-      people: createDemoFamily(),
+      familyName: FAMILY_NAME,
+      people: createFamily(),
       settings: DEFAULT_SETTINGS,
       setFamilyName: (familyName) => set({ familyName }),
       addPerson: (input) => {
@@ -85,12 +85,18 @@ export const useFamilyStore = create<FamilyState>()(
         })),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       replaceAll: (people, familyName) => set((s) => ({ people, familyName: familyName ?? s.familyName })),
-      resetDemo: () => set({ people: createDemoFamily(), familyName: "Snehamanumma" }),
+      resetFamily: () => set({ people: createFamily(), familyName: FAMILY_NAME }),
     }),
     {
       name: "snehamanumma-family",
-      version: 1,
+      version: DATA_VERSION,
       storage: createJSONStorage(() => localStorage),
+      // A saved copy older than the family list in family-data.ts is replaced by it
+      // (settings are kept). v1 was the sample family.
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<FamilyState>;
+        return (version < DATA_VERSION ? { ...p, people: createFamily(), familyName: FAMILY_NAME } : p) as FamilyState;
+      },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<FamilyState>;
         return { ...current, ...p, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };

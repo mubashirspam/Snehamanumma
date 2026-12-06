@@ -1,8 +1,13 @@
+import { BrowserView } from "@/components/shell/browser-only";
 import type { Metadata } from "next";
 import { BranchesView } from "@/components/views/branches-view";
 
 export const metadata: Metadata = { title: "Branches" };
 
 export default function Page() {
-  return <BranchesView />;
+  return (
+    <BrowserView>
+      <BranchesView />
+    </BrowserView>
+  );
 }

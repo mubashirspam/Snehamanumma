@@ -3,11 +3,13 @@
 import { Camera, Mars, Trash2, Venus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { compareDates, isFullDate, UNKNOWN_DATE, yearOf } from "@/lib/dates";
 import type { Gender, Person } from "@/lib/types";
 import { useFamily, useFamilyStore } from "@/store/family-store";
 import { type FormState, useUi } from "@/store/ui-store";
 import { Button, cn } from "../ui/primitives";
 import { Avatar } from "./avatar";
+import { DesignationInput } from "./designation-input";
 import { PersonPicker } from "./person-picker";
 
 /** Shrink an uploaded photo to a small square JPEG so it fits in localStorage. */
@@ -113,8 +115,8 @@ function FormBody({ form, onClose }: { form: FormState; onClose: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!draft.name.trim()) return setError("Please enter a name.");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dob)) return setError("Please choose the date of birth.");
-    if (draft.dod && draft.dod < draft.dob) return setError("Date of passing can't be before the date of birth.");
+    if (draft.dob && !/^\d{4}(-\d{2}-\d{2})?$/.test(draft.dob)) return setError("Please choose a date of birth, or type just the year.");
+    if (yearOf(draft.dob) && yearOf(draft.dod) && compareDates(draft.dod!, draft.dob) < 0) return setError("Date of passing can't be before the date of birth.");
     const clean = {
       ...draft,
       name: draft.name.trim(),
@@ -201,11 +203,49 @@ function FormBody({ form, onClose }: { form: FormState; onClose: () => void }) {
         <Field label="Full name *" className="sm:col-span-2">
           <input className={input} value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Fathima Hana" autoFocus />
         </Field>
-        <Field label="Date of birth *">
-          <input type="date" className={input} value={draft.dob} onChange={(e) => set("dob", e.target.value)} />
+        <Field label="Date of birth">
+          <div className="flex gap-2">
+            <input
+              type="date"
+              className={input}
+              value={isFullDate(draft.dob) ? draft.dob : ""}
+              onChange={(e) => set("dob", e.target.value)}
+              aria-label="Date of birth"
+            />
+            <input
+              inputMode="numeric"
+              maxLength={4}
+              className={cn(input, "w-24 shrink-0")}
+              value={isFullDate(draft.dob) ? "" : draft.dob}
+              onChange={(e) => set("dob", e.target.value.replace(/\D/g, ""))}
+              placeholder="Year"
+              aria-label="Birth year, if the exact date isn't known"
+              title="Only know the year? Type it here."
+            />
+          </div>
         </Field>
-        <Field label="Date of passing (if late)">
-          <input type="date" className={input} value={draft.dod ?? ""} onChange={(e) => set("dod", e.target.value || null)} />
+        <Field label="Passed away">
+          <div className="flex gap-2">
+            <label className={cn(input, "flex w-auto shrink-0 cursor-pointer items-center gap-2")}>
+              <input
+                type="checkbox"
+                checked={!!draft.dod}
+                onChange={(e) => set("dod", e.target.checked ? UNKNOWN_DATE : null)}
+                className="accent-[var(--accent)]"
+              />
+              Late
+            </label>
+            {draft.dod && (
+              <input
+                type="date"
+                className={input}
+                value={isFullDate(draft.dod) ? draft.dod : ""}
+                onChange={(e) => set("dod", e.target.value || UNKNOWN_DATE)}
+                aria-label="Date of passing (leave empty if not known)"
+                title="Leave empty if the date isn't known"
+              />
+            )}
+          </div>
         </Field>
         <Field label="House name">
           <input className={input} value={draft.house ?? ""} onChange={(e) => set("house", e.target.value)} placeholder="e.g. Puthiyaveettil" />
@@ -213,8 +253,8 @@ function FormBody({ form, onClose }: { form: FormState; onClose: () => void }) {
         <Field label="Lives in">
           <input className={input} value={draft.location ?? ""} onChange={(e) => set("location", e.target.value)} placeholder="e.g. Kozhikode" />
         </Field>
-        <Field label="Occupation">
-          <input className={input} value={draft.occupation ?? ""} onChange={(e) => set("occupation", e.target.value)} placeholder="e.g. Teacher" />
+        <Field label="Designation">
+          <DesignationInput className={input} value={draft.occupation ?? ""} onChange={(v) => set("occupation", v)} />
         </Field>
         <Field label="Phone">
           <input className={input} value={draft.phone ?? ""} onChange={(e) => set("phone", e.target.value)} placeholder="+91 …" inputMode="tel" />

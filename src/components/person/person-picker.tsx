@@ -3,7 +3,7 @@
 import { ChevronDown, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ageLabel } from "@/lib/dates";
+import { ageLabel, compareDates } from "@/lib/dates";
 import type { Gender, Person } from "@/lib/types";
 import { useFamily } from "@/store/family-store";
 import { cn } from "../ui/primitives";
@@ -46,7 +46,7 @@ export function PersonPicker({
     return index.people
       .filter((p) => (!gender || p.gender === gender) && !exclude.includes(p.id))
       .filter((p) => !query || p.name.toLowerCase().includes(query) || p.house?.toLowerCase().includes(query))
-      .sort((a, b) => (index.generation.get(a.id) ?? 9) - (index.generation.get(b.id) ?? 9) || a.dob.localeCompare(b.dob))
+      .sort((a, b) => (index.generation.get(a.id) ?? 9) - (index.generation.get(b.id) ?? 9) || compareDates(a.dob, b.dob))
       .slice(0, 60);
   }, [index, q, gender, exclude]);
 

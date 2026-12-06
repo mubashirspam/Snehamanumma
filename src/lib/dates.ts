@@ -1,8 +1,32 @@
 const MS_DAY = 86_400_000;
 
+/** Marks a late person whose date of passing isn't known. */
+export const UNKNOWN_DATE = "?";
+
 export function parseYmd(value: string) {
   const [y, m, d] = value.split("-").map(Number);
   return { y, m, d };
+}
+
+/** True for a complete YYYY-MM-DD date (not a year-only or unknown value). */
+export function isFullDate(value?: string | null): value is string {
+  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** "1956" for "1956" or "1956-03-14"; "" when unknown. */
+export function yearOf(value?: string | null) {
+  return value && /^\d{4}/.test(value) ? value.slice(0, 4) : "";
+}
+
+/** "1938–2015", "?–2015", "1938–?" */
+export function lifespan(dob: string, dod?: string | null) {
+  return `${yearOf(dob) || "?"}–${yearOf(dod) || "?"}`;
+}
+
+/** Sort key helper: known dates first, oldest first; unknown dates last. */
+export function compareDates(a: string, b: string) {
+  if (!yearOf(a) || !yearOf(b)) return (yearOf(a) ? 0 : 1) - (yearOf(b) ? 0 : 1);
+  return a.localeCompare(b);
 }
 
 export function toYmd(date: Date) {
@@ -17,7 +41,7 @@ export function startOfToday() {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-/** Whole years between dob and `at` (or date of death). */
+/** Whole years between a full dob and `at`. */
 export function ageOn(dob: string, at: Date) {
   const { y, m, d } = parseYmd(dob);
   let age = at.getFullYear() - y;
@@ -25,17 +49,31 @@ export function ageOn(dob: string, at: Date) {
   return Math.max(age, 0);
 }
 
-export function ageOf(dob: string, dod?: string | null, today = startOfToday()) {
-  if (dod) {
-    const { y, m, d } = parseYmd(dod);
-    return ageOn(dob, new Date(y, m - 1, d));
+/**
+ * Age in years (at death for the late). Approximate when either date is year-only;
+ * null when it can't be worked out.
+ */
+export function ageOf(dob: string, dod?: string | null, today = startOfToday()): number | null {
+  if (!yearOf(dob)) return null;
+  if (dod && !yearOf(dod)) return null;
+  if (isFullDate(dob) && (!dod || isFullDate(dod))) {
+    if (dod) {
+      const { y, m, d } = parseYmd(dod);
+      return ageOn(dob, new Date(y, m - 1, d));
+    }
+    return ageOn(dob, today);
   }
-  return ageOn(dob, today);
+  const end = dod ? Number(yearOf(dod)) : today.getFullYear();
+  return Math.max(end - Number(yearOf(dob)), 0);
 }
 
-/** Age with unit, handling babies: "34 yrs", "8 mo", "3 wk". */
+const isApprox = (dob: string, dod?: string | null) => !isFullDate(dob) || (!!dod && !isFullDate(dod));
+
+/** Age with unit, handling babies and partial dates: "34 yrs", "~70 yrs", "8 mo", "3 wk". */
 export function ageLabel(dob: string, dod?: string | null, today = startOfToday()) {
   const years = ageOf(dob, dod, today);
+  if (years === null) return dod ? "Late" : "Age unknown";
+  if (isApprox(dob, dod)) return `~${years} yrs`;
   if (years >= 1 || dod) return `${years} yrs`;
   const { y, m, d } = parseYmd(dob);
   const born = new Date(y, m - 1, d);
@@ -44,7 +82,9 @@ export function ageLabel(dob: string, dod?: string | null, today = startOfToday(
   return `${Math.floor(days / 30.44)} mo`;
 }
 
+/** Next birthday, or null when the day and month of birth aren't known. */
 export function nextBirthday(dob: string, today = startOfToday()) {
+  if (!isFullDate(dob)) return null;
   const { m, d } = parseYmd(dob);
   const year = today.getFullYear();
   const make = (yr: number) => {
@@ -66,11 +106,13 @@ export const MONTH_NAMES = [
 ];
 
 export function formatDate(value: string, withYear = true) {
+  if (!isFullDate(value)) return yearOf(value) ? (withYear ? `${yearOf(value)} (year only)` : "—") : "Not known";
   const { y, m, d } = parseYmd(value);
   return withYear ? `${d} ${MONTHS[m - 1]} ${y}` : `${d} ${MONTHS[m - 1]}`;
 }
 
 export function weekday(value: string) {
+  if (!isFullDate(value)) return "";
   const { y, m, d } = parseYmd(value);
   return new Date(y, m - 1, d).toLocaleDateString("en-IN", { weekday: "long" });
 }

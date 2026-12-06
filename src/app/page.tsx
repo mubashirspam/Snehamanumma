@@ -1,5 +1,10 @@
+import { BrowserView } from "@/components/shell/browser-only";
 import { HomeView } from "@/components/views/home-view";
 
 export default function Page() {
-  return <HomeView />;
+  return (
+    <BrowserView>
+      <HomeView />
+    </BrowserView>
+  );
 }

@@ -4,7 +4,7 @@ import confetti from "canvas-confetti";
 import { CalendarDays, ChevronLeft, ChevronRight, Gift, List, PartyPopper, Rows3 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { MONTH_NAMES, formatDate, nextBirthday, ordinal, parseYmd, startOfToday, toYmd, weekday } from "@/lib/dates";
+import { formatDate, isFullDate, MONTH_NAMES, nextBirthday, ordinal, parseYmd, startOfToday, toYmd, weekday } from "@/lib/dates";
 import type { Person } from "@/lib/types";
 import { useFamily } from "@/store/family-store";
 import { useUi } from "@/store/ui-store";
@@ -18,8 +18,8 @@ export function BirthdaysView() {
   const openPerson = useUi((s) => s.openPerson);
   const [tab, setTab] = useState<Tab>("upcoming");
   const [includeLate, setIncludeLate] = useState(false);
-  const people = useMemo(() => index.people.filter((p) => includeLate || !p.dod), [index, includeLate]);
-  const withNext = useMemo(() => people.map((p) => ({ p, b: nextBirthday(p.dob) })).sort((a, b) => a.b.days - b.b.days), [people]);
+  const people = useMemo(() => index.people.filter((p) => isFullDate(p.dob) && (includeLate || !p.dod)), [index, includeLate]);
+  const withNext = useMemo(() => people.flatMap((p) => { const b = nextBirthday(p.dob); return b ? [{ p, b }] : []; }).sort((a, b) => a.b.days - b.b.days), [people]);
   const today = withNext.filter((x) => x.b.days === 0 && !x.p.dod);
 
   useEffect(() => {
@@ -88,7 +88,7 @@ export function BirthdaysView() {
   );
 }
 
-function Upcoming({ items }: { items: { p: Person; b: ReturnType<typeof nextBirthday> }[] }) {
+function Upcoming({ items }: { items: { p: Person; b: NonNullable<ReturnType<typeof nextBirthday>> }[] }) {
   const openPerson = useUi((s) => s.openPerson);
   const groups = [
     { title: "This week", list: items.filter((x) => x.b.days > 0 && x.b.days <= 7) },

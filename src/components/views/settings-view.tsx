@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, Monitor, Moon, RotateCcw, Sun, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Monitor, Moon, RotateCcw, Sun, Upload } from "lucide-react";
 import { useTheme } from "next-themes";
 import { type ReactNode, useRef, useState } from "react";
+import { importFamilySheets } from "@/lib/import-sheet";
 import type { Person } from "@/lib/types";
 import { useFamily, useFamilyStore } from "@/store/family-store";
 import { Button, PageHeader, Segmented } from "../ui/primitives";
@@ -49,9 +50,27 @@ export function SettingsView() {
   const settings = useFamilyStore((s) => s.settings);
   const setSettings = useFamilyStore((s) => s.setSettings);
   const replaceAll = useFamilyStore((s) => s.replaceAll);
-  const resetDemo = useFamilyStore((s) => s.resetDemo);
+  const resetFamily = useFamilyStore((s) => s.resetFamily);
   const fileRef = useRef<HTMLInputElement>(null);
+  const sheetRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [report, setReport] = useState<{ title: string; errors: string[]; warnings: string[] } | null>(null);
+
+  const importSheets = async (files: File[]) => {
+    setMessage(null);
+    const { people, errors, warnings } = await importFamilySheets(files);
+    if (errors.length) {
+      setReport({ title: `Nothing was imported — fix ${errors.length === 1 ? "this problem" : `these ${errors.length} problems`} in the sheet and try again.`, errors, warnings });
+      return;
+    }
+    if (!window.confirm(`Replace the whole family with ${people.length} people from ${files.length === 1 ? files[0].name : `${files.length} files`}?`)) {
+      setReport(null);
+      return;
+    }
+    replaceAll(people);
+    setReport(warnings.length ? { title: `Imported ${people.length} members, with ${warnings.length} note${warnings.length === 1 ? "" : "s"}:`, errors: [], warnings } : null);
+    if (!warnings.length) setMessage(`Imported ${people.length} members from the sheet.`);
+  };
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify({ familyName, people: index.people, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
@@ -144,6 +163,42 @@ export function SettingsView() {
         </Row>
       </section>
 
+      <section className="card mb-5 px-5 py-1">
+        <Row title="Family details form" hint="An Excel sheet for each branch to fill in — one row per person.">
+          <a
+            href="/snehamanumma-family-template.xlsx"
+            download
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-medium text-ink transition hover:bg-surface-2"
+          >
+            <FileSpreadsheet size={16} /> Download form
+          </a>
+        </Row>
+        <Row title="Load filled forms" hint="Pick one or more filled sheets. They are merged and replace the current family.">
+          <input
+            ref={sheetRef}
+            type="file"
+            multiple
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              if (files.length) importSheets(files);
+              e.target.value = "";
+            }}
+          />
+          <Button onClick={() => sheetRef.current?.click()}><Upload size={16} /> Import sheets</Button>
+        </Row>
+        {report && (
+          <div className="mb-4 rounded-xl border border-line bg-surface-2 p-4 text-sm" role="status">
+            <p className="mb-2 font-medium">{report.title}</p>
+            <ul className="scroll-thin max-h-64 list-disc space-y-1 overflow-y-auto pl-5">
+              {report.errors.map((e, i) => <li key={`e${i}`} className="text-red-600 dark:text-red-400">{e}</li>)}
+              {report.warnings.map((w, i) => <li key={`w${i}`} className="text-muted">{w}</li>)}
+            </ul>
+          </div>
+        )}
+      </section>
+
       <section className="card px-5 py-1">
         <Row title="Back up the family" hint="Download everyone as a JSON file.">
           <Button onClick={exportJson}><Download size={16} /> Export</Button>
@@ -162,13 +217,13 @@ export function SettingsView() {
           />
           <Button onClick={() => fileRef.current?.click()}><Upload size={16} /> Import</Button>
         </Row>
-        <Row title="Reset to demo data" hint="Removes your changes and loads the sample five-generation family.">
+        <Row title="Reset family data" hint="Removes changes made in this browser and reloads the saved family list.">
           <Button
             variant="danger"
             onClick={() => {
-              if (window.confirm("Reset to the demo family? Your changes will be lost.")) {
-                resetDemo();
-                setMessage("Demo family restored.");
+              if (window.confirm("Reset the family? Changes made in this browser will be lost.")) {
+                resetFamily();
+                setMessage("Family data restored.");
               }
             }}
           >

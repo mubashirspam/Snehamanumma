@@ -195,7 +195,7 @@ function Profile({ person }: { person: Person }) {
         </div>
 
         {/* Birthday highlight */}
-        {!person.dod && (
+        {bday && !person.dod && (
           <div className="mt-5 flex items-center gap-4 rounded-2xl border border-line bg-gradient-to-r from-gold-soft to-transparent p-4">
             <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-surface shadow-card">
               <span className="text-lg font-bold leading-none">{bday.days}</span>
@@ -217,7 +217,7 @@ function Profile({ person }: { person: Person }) {
           <Info icon={<Cake size={16} />} label={person.dod ? "Age at passing" : "Age"} value={`${ageLabel(person.dob, person.dod)} · ${weekday(person.dob)}`} />
           {person.house && <Info icon={<HouseIcon size={16} />} label="House" value={person.house} />}
           {person.location && <Info icon={<MapPin size={16} />} label="Lives in" value={person.location} />}
-          {person.occupation && <Info icon={<Briefcase size={16} />} label="Occupation" value={person.occupation} />}
+          {person.occupation && <Info icon={<Briefcase size={16} />} label="Designation" value={person.occupation} />}
           {person.phone && (
             <Info icon={<Phone size={16} />} label="Phone" value={<a className="text-accent hover:underline" href={`tel:${person.phone.replace(/\s/g, "")}`}>{person.phone}</a>} />
           )}

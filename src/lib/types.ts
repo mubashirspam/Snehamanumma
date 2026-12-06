@@ -4,9 +4,12 @@ export interface Person {
   id: string;
   name: string;
   gender: Gender;
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD, or YYYY when only the year is known, or "" when unknown. */
   dob: string;
-  /** YYYY-MM-DD when the person passed away */
+  /**
+   * Set when the person has passed away: YYYY-MM-DD, YYYY (year only),
+   * or "?" (late, date unknown). Empty / null means living.
+   */
   dod?: string | null;
   /** data URL or remote URL */
   photo?: string | null;

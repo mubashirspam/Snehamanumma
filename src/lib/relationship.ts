@@ -1,4 +1,5 @@
 import { type FamilyIndex, parentsOf } from "./family";
+import { compareDates, yearOf } from "@/lib/dates";
 import type { Person } from "./types";
 
 export interface PathStep {
@@ -59,7 +60,8 @@ function bloodTerm(index: FamilyIndex, a: Person, b: Person, up: number, down: n
     };
   }
   if (up === 1 && down === 1) {
-    const elder = b.dob < a.dob;
+    if (!yearOf(a.dob) || !yearOf(b.dob)) return { english: g(b, "brother", "sister") };
+    const elder = compareDates(b.dob, a.dob) < 0;
     return {
       english: `${elder ? "elder" : "younger"} ${g(b, "brother", "sister")}`,
       malayalam: elder ? g(b, "ഇക്കാക്ക", "ഇത്താത്ത") : g(b, "അനിയൻ", "അനിയത്തി"),
@@ -79,7 +81,7 @@ function bloodTerm(index: FamilyIndex, a: Person, b: Person, up: number, down: n
     const { father, mother } = parentsOf(index, a);
     const viaFather = !!father && ancestorDistances(index, father).has(lcaId);
     const parentOnSide = viaFather ? father : mother;
-    const elderThanParent = parentOnSide ? b.dob < parentOnSide.dob : false;
+    const elderThanParent = parentOnSide && yearOf(b.dob) && yearOf(parentOnSide.dob) ? compareDates(b.dob, parentOnSide.dob) < 0 : false;
     let malayalam: string | undefined;
     if (viaFather) malayalam = b.gender === "male" ? (elderThanParent ? "മൂത്താപ്പ" : "എളാപ്പ") : "അമ്മായി";
     else malayalam = b.gender === "male" ? "മാമ" : elderThanParent ? "മൂത്തുമ്മ" : "എളേമ";

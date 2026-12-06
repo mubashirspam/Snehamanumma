@@ -3,7 +3,7 @@
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { Cake, ChevronDown, ChevronRight, ChevronUp, Heart } from "lucide-react";
 import { createContext, memo, useContext } from "react";
-import { ageLabel, formatDate, nextBirthday } from "@/lib/dates";
+import { ageLabel, formatDate, isFullDate, lifespan, nextBirthday } from "@/lib/dates";
 import { BUBBLE, CARD_H, CARD_W, type BubbleFlowNode, type PersonFlowNode, type UnionFlowNode } from "@/lib/layout";
 import type { EdgeStyle } from "@/lib/types";
 import { useFamily } from "@/store/family-store";
@@ -73,11 +73,11 @@ function PersonNodeImpl({ data }: NodeProps<PersonFlowNode>) {
             {p.name}
           </div>
           <div className="mt-0.5 truncate text-xs text-muted">
-            {p.dod ? `Late · ${p.dob.slice(0, 4)}–${p.dod.slice(0, 4)}` : `${ageLabel(p.dob)} · ${formatDate(p.dob, false)}`}
+            {p.dod ? `Late · ${lifespan(p.dob, p.dod)}` : isFullDate(p.dob) ? `${ageLabel(p.dob)} · ${formatDate(p.dob, false)}` : ageLabel(p.dob)}
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
             <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-medium">G{index.generation.get(p.id) ?? "–"}</span>
-            {!data.isBlood && <span className="truncate">{p.house}</span>}
+            {p.occupation ? <span className="truncate">{p.occupation}</span> : !data.isBlood && <span className="truncate">{p.house}</span>}
             {soon && (
               <span className="inline-flex items-center gap-0.5 rounded-md bg-gold-soft px-1.5 py-0.5 font-medium text-gold">
                 <Cake size={11} /> {bday!.days === 0 ? "Today" : `${bday!.days}d`}

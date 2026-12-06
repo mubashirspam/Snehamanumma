@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowUpDown, Cake, LayoutGrid, MapPin, Mars, Rows3, Search, Table2, Users, Venus, X } from "lucide-react";
+import { ArrowUpDown, Briefcase, Cake, LayoutGrid, MapPin, Mars, Rows3, Search, Table2, Users, Venus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { BRANCH_COLORS, branchColor } from "@/lib/colors";
-import { ageLabel, ageOf, countdownLabel, formatDate, nextBirthday } from "@/lib/dates";
+import { ageLabel, ageOf, compareDates, countdownLabel, formatDate, nextBirthday, yearOf } from "@/lib/dates";
 import { parentsOf, spousesOf } from "@/lib/family";
+import { designationOptions } from "@/lib/designations";
 import type { Person } from "@/lib/types";
 import { useFamily } from "@/store/family-store";
 import { useUi } from "@/store/ui-store";
@@ -24,6 +25,7 @@ export function MembersView() {
   const [gender, setGender] = useState<"all" | "male" | "female">("all");
   const [status, setStatus] = useState<"all" | "living" | "late">("all");
   const [branch, setBranch] = useState("all");
+  const [designation, setDesignation] = useState("all");
   const [blood, setBlood] = useState<"all" | "blood" | "inlaw">("all");
   const [sort, setSort] = useState<Sort>("generation");
 
@@ -36,29 +38,33 @@ export function MembersView() {
       if (status === "living" && p.dod) return false;
       if (status === "late" && !p.dod) return false;
       if (branch !== "all" && index.branchOf.get(p.id) !== branch) return false;
+      if (designation !== "all" && (p.occupation?.trim().toLowerCase() ?? "") !== designation) return false;
       if (blood === "blood" && index.isBlood.get(p.id) === false) return false;
       if (blood === "inlaw" && index.isBlood.get(p.id) !== false) return false;
       return true;
     });
     const cmp: Record<Sort, (a: Person, b: Person) => number> = {
       name: (a, b) => a.name.localeCompare(b.name),
-      eldest: (a, b) => a.dob.localeCompare(b.dob),
-      youngest: (a, b) => b.dob.localeCompare(a.dob),
-      birthday: (a, b) => (a.dod ? 1 : 0) - (b.dod ? 1 : 0) || nextBirthday(a.dob).days - nextBirthday(b.dob).days,
-      generation: (a, b) => (index.generation.get(a.id) ?? 9) - (index.generation.get(b.id) ?? 9) || a.dob.localeCompare(b.dob),
+      eldest: (a, b) => compareDates(a.dob, b.dob),
+      youngest: (a, b) => compareDates(b.dob, a.dob) || (yearOf(a.dob) ? 0 : 1) - (yearOf(b.dob) ? 0 : 1),
+      birthday: (a, b) => (a.dod ? 1 : 0) - (b.dod ? 1 : 0) || (nextBirthday(a.dob)?.days ?? 999) - (nextBirthday(b.dob)?.days ?? 999),
+      generation: (a, b) => (index.generation.get(a.id) ?? 9) - (index.generation.get(b.id) ?? 9) || compareDates(a.dob, b.dob),
     };
     return filtered.sort(cmp[sort]);
-  }, [index, q, gens, gender, status, branch, blood, sort]);
+  }, [index, q, gens, gender, status, branch, designation, blood, sort]);
 
-  const activeFilters = (q ? 1 : 0) + gens.length + (gender !== "all" ? 1 : 0) + (status !== "all" ? 1 : 0) + (branch !== "all" ? 1 : 0) + (blood !== "all" ? 1 : 0);
+  const activeFilters = (q ? 1 : 0) + gens.length + (gender !== "all" ? 1 : 0) + (status !== "all" ? 1 : 0) + (branch !== "all" ? 1 : 0) + (designation !== "all" ? 1 : 0) + (blood !== "all" ? 1 : 0);
   const reset = () => {
     setQ("");
     setGens([]);
     setGender("all");
     setStatus("all");
     setBranch("all");
+    setDesignation("all");
     setBlood("all");
   };
+
+  const usedDesignations = useMemo(() => designationOptions(index.people).filter((d) => d.count > 0), [index.people]);
 
   const grouped = useMemo(() => {
     const m = new Map<number, Person[]>();
@@ -106,6 +112,13 @@ export function MembersView() {
             {index.branches.map((b) => (
               <option key={b.id} value={b.id}>{b.name}&apos;s branch</option>
             ))}
+          </select>
+          <select value={designation} onChange={(e) => setDesignation(e.target.value)} className="h-11 rounded-xl border border-line bg-surface px-3 text-sm" aria-label="Designation">
+            <option value="all">All designations</option>
+            {usedDesignations.map((d) => (
+              <option key={d.label} value={d.label.toLowerCase()}>{d.label} ({d.count})</option>
+            ))}
+            {usedDesignations.length === 0 && <option disabled>None added yet</option>}
           </select>
           <label className="flex h-11 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm">
             <ArrowUpDown size={15} className="text-muted" />
@@ -221,14 +234,18 @@ function MemberCard({ p, onOpen }: { p: Person; onOpen: () => void }) {
       </div>
       <div className="mt-3 grid gap-1 text-xs text-muted">
         {spouse && <span className="truncate">♥ {male ? "Wife" : "Husband"}: {spouse.name}</span>}
+        {p.occupation && (
+          <span className="flex items-center gap-1 truncate">
+            <Briefcase size={12} /> {p.occupation}
+          </span>
+        )}
         {p.location && (
           <span className="flex items-center gap-1 truncate">
             <MapPin size={12} /> {p.location}
-            {p.occupation ? ` · ${p.occupation}` : ""}
           </span>
         )}
       </div>
-      {!p.dod && b.days <= 30 && (
+      {!p.dod && b && b.days <= 30 && (
         <span className="mt-3 inline-flex w-fit items-center gap-1 rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold">
           <Cake size={12} /> {b.days === 0 ? "Birthday today!" : countdownLabel(b.days)}
         </span>
@@ -276,7 +293,7 @@ function MembersTable({ list }: { list: Person[] }) {
                 <td className="px-3">{index.generation.get(p.id) ?? "–"}</td>
                 <td className="px-3 tabular-nums">{formatDate(p.dob)}</td>
                 <td className="px-3 tabular-nums">{ageLabel(p.dob, p.dod)}</td>
-                <td className="px-3">{p.dod ? "—" : `${formatDate(p.dob, false)} · ${countdownLabel(b.days)}`}</td>
+                <td className="px-3">{p.dod || !b ? "—" : `${formatDate(p.dob, false)} · ${countdownLabel(b.days)}`}</td>
                 <td className="px-3 text-muted">{p.gender === "female" && spouse ? `W/o ${spouse.name}` : father ? `${p.gender === "male" ? "S/o" : "D/o"} ${father.name}` : spouse ? `H/o ${spouse.name}` : "—"}</td>
                 <td className="px-3">
                   {bi >= 0 ? (

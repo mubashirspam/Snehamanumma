@@ -1,8 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist, Geist_Mono, Noto_Sans_Malayalam } from "next/font/google";
-import { Suspense } from "react";
-import { AppSkeleton } from "@/components/shell/app-skeleton";
-import { BrowserOnly } from "@/components/shell/browser-only";
 import { AppShell } from "@/components/shell/app-shell";
 import { Providers } from "@/components/shell/providers";
 import "./globals.css";
@@ -33,11 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="app-backdrop min-h-full">
         <Providers>
-          <Suspense fallback={<AppSkeleton />}>
-            <BrowserOnly>
-              <AppShell>{children}</AppShell>
-            </BrowserOnly>
-          </Suspense>
+          <AppShell>{children}</AppShell>
         </Providers>
       </body>
     </html>

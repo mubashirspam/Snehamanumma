@@ -5,7 +5,7 @@ import { animate, motion, useInView } from "motion/react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { BRANCH_COLORS } from "@/lib/colors";
-import { ageLabel, countdownLabel, formatDate, nextBirthday, ordinal } from "@/lib/dates";
+import { ageLabel, compareDates, countdownLabel, formatDate, lifespan, nextBirthday, ordinal, yearOf } from "@/lib/dates";
 import { spousesOf } from "@/lib/family";
 import { useFamily, useFamilyStore } from "@/store/family-store";
 import { useUi } from "@/store/ui-store";
@@ -90,15 +90,19 @@ export function HomeView() {
     for (const g of index.generation.values()) perGen.set(g, (perGen.get(g) ?? 0) + 1);
     const male = index.people.filter((p) => p.gender === "male").length;
     const upcoming = living
-      .map((p) => ({ p, b: nextBirthday(p.dob) }))
+      .flatMap((p) => {
+        const b = nextBirthday(p.dob);
+        return b ? [{ p, b }] : [];
+      })
       .sort((a, b) => a.b.days - b.b.days)
       .slice(0, 6);
     const branchSizes = index.branches.map((b, i) => {
       const members = index.people.filter((p) => index.branchOf.get(p.id) === b.id).length;
       return { b, members, color: BRANCH_COLORS[i % BRANCH_COLORS.length] };
     });
-    const youngest = [...living].sort((a, b) => b.dob.localeCompare(a.dob))[0];
-    const eldest = [...living].sort((a, b) => a.dob.localeCompare(b.dob))[0];
+    const dated = living.filter((p) => yearOf(p.dob));
+    const youngest = [...dated].sort((a, b) => compareDates(b.dob, a.dob))[0];
+    const eldest = [...dated].sort((a, b) => compareDates(a.dob, b.dob))[0];
     return {
       living: living.length,
       places: [...places.entries()].sort((a, b) => b[1] - a[1]),
@@ -137,7 +141,7 @@ export function HomeView() {
         <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
           <div>
             <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
-              <Sparkles size={13} /> {index.maxGeneration} generations · since {root?.dob.slice(0, 4)}
+              <Sparkles size={13} /> {index.maxGeneration} generation{index.maxGeneration === 1 ? "" : "s"}{yearOf(root?.dob) ? ` · since ${yearOf(root?.dob)}` : ""}
             </div>
             <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">{familyName}</h1>
             <p className="mt-1 font-ml text-lg text-white/85">സ്നേഹത്തോടെ ഒരു കുടുംബം</p>
@@ -172,7 +176,7 @@ export function HomeView() {
                   <span className="mt-2 text-sm font-semibold">{p!.name}</span>
                   <span className="text-xs text-white/75">
                     {i === 0 ? "Uppa · ഉപ്പാപ്പ" : "Ummamma · ഉമ്മാമ"}
-                    {p!.dod ? ` · ${p!.dob.slice(0, 4)}–${p!.dod.slice(0, 4)}` : ` · ${ageLabel(p!.dob)}`}
+                    {p!.dod ? ` · ${lifespan(p!.dob, p!.dod)}` : ` · ${ageLabel(p!.dob)}`}
                   </span>
                 </motion.button>
               ))}
@@ -271,7 +275,7 @@ export function HomeView() {
               </motion.span>
             ))}
           </div>
-          {stats.eldest && stats.youngest && (
+          {stats.eldest && stats.youngest && stats.eldest !== stats.youngest && (
             <div className="mt-5 grid grid-cols-2 gap-2">
               {[
                 { t: "Eldest", p: stats.eldest },

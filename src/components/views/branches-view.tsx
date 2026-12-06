@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BRANCH_COLORS } from "@/lib/colors";
-import { ageLabel } from "@/lib/dates";
+import { ageLabel, yearOf } from "@/lib/dates";
 import { coupleChildren, descendantsOf, spousesOf } from "@/lib/family";
 import type { Person } from "@/lib/types";
 import { useFamily } from "@/store/family-store";
@@ -123,7 +123,7 @@ function BranchDetail({ person, color }: { person: Person; color: string }) {
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl font-semibold">{person.name}&apos;s branch</h2>
           <p className="text-sm text-muted">
-            {spouse ? `${person.name} & ${spouse.name}` : person.name} · born {person.dob.slice(0, 4)}
+            {spouse ? `${person.name} & ${spouse.name}` : person.name} {yearOf(person.dob) ? ` · born ${yearOf(person.dob)}` : ""}
           </p>
         </div>
         <div className="flex gap-2">

@@ -1,3 +1,4 @@
+import { compareDates } from "./dates";
 import type { Person } from "./types";
 
 export interface FamilyIndex {
@@ -21,7 +22,7 @@ export interface FamilyIndex {
   unlinked: Person[];
 }
 
-export const byDob = (a: Person, b: Person) => a.dob.localeCompare(b.dob);
+export const byDob = (a: Person, b: Person) => compareDates(a.dob, b.dob);
 
 export function buildIndex(people: Person[]): FamilyIndex {
   const byId = new Map(people.map((p) => [p.id, p]));

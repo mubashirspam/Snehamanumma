@@ -27,6 +27,7 @@ import { useUi } from "@/store/ui-store";
 import { PersonDrawer } from "../person/person-drawer";
 import { PersonForm } from "../person/person-form";
 import { cn } from "../ui/primitives";
+import { BrowserOnly } from "./browser-only";
 import { CommandPalette } from "./command-palette";
 
 export const NAV = [
@@ -48,6 +49,14 @@ function isActive(pathname: string, href: string) {
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
+  return (
+    <BrowserOnly fallback={<div className={cn("skeleton h-11 w-11 rounded-xl", className)} />}>
+      <ThemeToggleButton className={className} />
+    </BrowserOnly>
+  );
+}
+
+function ThemeToggleButton({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const dark = resolvedTheme === "dark";
   return (
@@ -73,6 +82,14 @@ export function ThemeToggle({ className }: { className?: string }) {
 }
 
 function Brand() {
+  return (
+    <BrowserOnly fallback={<div className="skeleton h-11 w-44 rounded-xl" />}>
+      <BrandContent />
+    </BrowserOnly>
+  );
+}
+
+function BrandContent() {
   const familyName = useFamilyStore((s) => s.familyName);
   const index = useFamily();
   return (
@@ -88,7 +105,7 @@ function Brand() {
       <span className="leading-tight">
         <span className="block font-display text-lg font-semibold">{familyName}</span>
         <span className="block text-xs text-muted">
-          {index.people.length} members · {index.maxGeneration} generations
+          {index.people.length} member{index.people.length === 1 ? "" : "s"} · {index.maxGeneration} generation{index.maxGeneration === 1 ? "" : "s"}
         </span>
       </span>
     </Link>
@@ -132,7 +149,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
   const openForm = useUi((s) => s.openForm);
-  const animations = useFamilyStore((s) => s.settings.animations);
   const [menuOpen, setMenuOpen] = useState(false);
   const fullBleed = pathname.startsWith("/tree") || pathname.startsWith("/map");
 
@@ -152,7 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [setPaletteOpen]);
 
   return (
-    <div className={cn("flex h-dvh overflow-hidden", !animations && "no-anim")}>
+    <div className={"flex h-dvh overflow-hidden"}>
       {/* Desktop sidebar */}
       <aside className="glass hidden w-64 shrink-0 flex-col border-y-0 border-l-0 p-4 lg:flex">
         <div className="mb-7 px-1 pt-1">
@@ -262,9 +278,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </div>
 
-      <PersonDrawer />
-      <PersonForm />
-      <CommandPalette />
+      <BrowserOnly>
+        <PersonDrawer />
+        <PersonForm />
+        <CommandPalette />
+      </BrowserOnly>
     </div>
   );
 }

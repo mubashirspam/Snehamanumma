@@ -4,7 +4,7 @@ import { Baby, Feather, Heart } from "lucide-react";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { branchColor } from "@/lib/colors";
-import { formatDate } from "@/lib/dates";
+import { formatDate, yearOf } from "@/lib/dates";
 import { parentsOf, spousesOf } from "@/lib/family";
 import type { Person } from "@/lib/types";
 import { useFamily } from "@/store/family-store";
@@ -26,8 +26,8 @@ export function TimelineView() {
     for (const p of index.people) {
       if (branch !== "all" && index.branchOf.get(p.id) !== branch) continue;
       if (onlyBlood && index.isBlood.get(p.id) === false) continue;
-      events.push({ date: p.dob, kind: "birth", person: p });
-      if (p.dod && showPassings) events.push({ date: p.dod, kind: "passing", person: p });
+      if (yearOf(p.dob)) events.push({ date: p.dob, kind: "birth", person: p });
+      if (yearOf(p.dod) && showPassings) events.push({ date: p.dod!, kind: "passing", person: p });
     }
     events.sort((a, b) => a.date.localeCompare(b.date));
     const map = new Map<number, Event[]>();
