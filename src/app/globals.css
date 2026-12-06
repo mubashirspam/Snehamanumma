@@ -1,26 +1,233 @@
 @import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --bg: #f6f4ef;
+  --bg-2: #efece4;
+  --surface: #ffffff;
+  --surface-2: #f8f7f3;
+  --border: #e6e1d6;
+  --text: #1c1a17;
+  --muted: #6f6a60;
+  --accent: #0f8a6a;
+  --accent-2: #0b6e55;
+  --accent-soft: #dff3ec;
+  --gold: #b88a2c;
+  --gold-soft: #f6ecd4;
+  --male: #257de0;
+  --male-soft: #e3effc;
+  --female: #db2777;
+  --female-soft: #fce7f1;
+  --danger: #dc2626;
+  --shadow: 0 1px 2px rgb(28 26 23 / 0.06), 0 8px 24px -12px rgb(28 26 23 / 0.18);
+  --grid: #d9d3c5;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0d1110;
+  --bg-2: #121816;
+  --surface: #161d1b;
+  --surface-2: #1c2422;
+  --border: #29332f;
+  --text: #ecefe9;
+  --muted: #9aa49f;
+  --accent: #2fc196;
+  --accent-2: #4fd3ab;
+  --accent-soft: #123128;
+  --gold: #e0b75a;
+  --gold-soft: #2e2716;
+  --male: #338ced;
+  --male-soft: #122338;
+  --female: #ec4899;
+  --female-soft: #3a1527;
+  --danger: #f87171;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  --grid: #26302c;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-soft: var(--accent-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-male: var(--male);
+  --color-male-soft: var(--male-soft);
+  --color-female: var(--female);
+  --color-female-soft: var(--female-soft);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans), var(--font-malayalam), ui-sans-serif, system-ui;
+  --font-display: var(--font-fraunces), var(--font-malayalam), Georgia, serif;
+  --font-ml: var(--font-malayalam), var(--font-geist-sans), sans-serif;
   --font-mono: var(--font-geist-mono);
+  --shadow-card: var(--shadow);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Soft decorative backdrop */
+.app-backdrop {
+  background:
+    radial-gradient(1200px 600px at 100% -10%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, color-mix(in oklab, var(--gold) 10%, transparent), transparent 60%),
+    var(--bg);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow);
+}
+
+.glass {
+  background: color-mix(in oklab, var(--surface) 78%, transparent);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Animations ---------- */
+@keyframes node-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes edge-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes edge-flow {
+  to { stroke-dashoffset: -24; }
+}
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ring, var(--accent)) 55%, transparent); }
+  70% { box-shadow: 0 0 0 14px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes heart-beat {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(1.18); }
+  30% { transform: scale(1); }
+  45% { transform: scale(1.12); }
+}
+@keyframes shimmer {
+  from { background-position: -400px 0; }
+  to { background-position: 400px 0; }
+}
+
+.anim-node {
+  animation: node-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.edge-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: edge-draw 900ms ease-out forwards;
+}
+.edge-flow {
+  stroke-dasharray: 6 18;
+  animation: edge-flow 0.9s linear infinite;
+}
+.pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+.heart-beat {
+  animation: heart-beat 2.4s ease-in-out infinite;
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0, var(--border) 40%, var(--surface-2) 80%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.no-anim .anim-node,
+.no-anim .edge-draw {
+  animation: none;
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-node,
+  .edge-draw,
+  .edge-flow,
+  .pulse-ring,
+  .heart-beat {
+    animation: none !important;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- React Flow theme ---------- */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--bg) 70%, transparent);
+  --xy-edge-stroke: var(--border);
+}
+.react-flow__controls {
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow) !important;
+  border: 1px solid var(--border);
+}
+.react-flow__controls-button {
+  width: 34px;
+  height: 34px;
+}
+.react-flow__minimap {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+  min-width: 2px;
+  min-height: 2px;
+  width: 2px;
+  height: 2px;
+  border: 0;
+}
+.react-flow__node {
+  cursor: pointer;
+}
+.react-flow__attribution {
+  display: none;
 }
