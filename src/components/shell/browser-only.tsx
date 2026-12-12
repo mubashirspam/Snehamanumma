@@ -4,10 +4,15 @@ import { type ReactNode, Suspense, use } from "react";
 import { browser } from "react-dom";
 import { useFamilyStore } from "@/store/family-store";
 import { cn } from "../ui/primitives";
+import { useAppDataIfAny } from "./session";
 
-/** Suspends during prerendering; renders only in the browser, where localStorage is available. */
+/**
+ * Suspends during prerendering; renders only in the browser (view settings live in
+ * localStorage), and only once the signed-in user's family data has arrived.
+ */
 function BrowserGate({ children }: { children: ReactNode }) {
-  use(browser("Family data is stored in this browser (localStorage)."));
+  use(browser("View settings are stored in this browser (localStorage)."));
+  useAppDataIfAny();
   return <>{children}</>;
 }
 

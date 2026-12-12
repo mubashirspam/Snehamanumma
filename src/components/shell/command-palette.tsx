@@ -1,5 +1,7 @@
 "use client";
 
+import { canEditTree } from "@/lib/roles";
+import { useViewer } from "./session";
 import { Command } from "cmdk";
 import { MapPin, Moon, Search, UserPlus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -11,13 +13,14 @@ import { branchColor } from "@/lib/colors";
 import { useFamily } from "@/store/family-store";
 import { useUi } from "@/store/ui-store";
 import { Avatar } from "../person/avatar";
-import { NAV } from "./app-shell";
+import { navFor } from "./app-shell";
 
 export function CommandPalette() {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
   const openPerson = useUi((s) => s.openPerson);
   const openForm = useUi((s) => s.openForm);
+  const viewer = useViewer();
   const focusPerson = useUi((s) => s.focusPerson);
   const index = useFamily();
   const router = useRouter();
@@ -109,7 +112,7 @@ export function CommandPalette() {
                   </Command.Group>
                 )}
                 <Command.Group heading="Go to" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted">
-                  {NAV.filter((n) => !query || n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
+                  {navFor(viewer.role).filter((n) => !query || n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
                     <Command.Item
                       key={n.href}
                       value={`nav-${n.href}`}
@@ -122,7 +125,7 @@ export function CommandPalette() {
                       <n.icon size={18} className="text-muted" /> {n.label}
                     </Command.Item>
                   ))}
-                  <Command.Item
+                  {canEditTree(viewer.role) && <Command.Item
                     value="action-add"
                     onSelect={() => {
                       openForm({ mode: "add" });
@@ -131,7 +134,7 @@ export function CommandPalette() {
                     className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm data-[selected=true]:bg-surface-2"
                   >
                     <UserPlus size={18} className="text-muted" /> Add a family member
-                  </Command.Item>
+                  </Command.Item>}
                   <Command.Item
                     value="action-theme"
                     onSelect={() => {

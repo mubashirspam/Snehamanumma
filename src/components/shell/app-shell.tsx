@@ -2,6 +2,13 @@
 
 import {
   Cake,
+  CircleAlert,
+  CircleCheck,
+  KeyRound,
+  LoaderCircle,
+  LogOut,
+  ShieldCheck,
+  Wallet,
   GitFork,
   HeartHandshake,
   History,
@@ -22,6 +29,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { type ReactNode, useEffect, useState } from "react";
+import { authClient } from "@/lib/auth-client";
+import { canEditTree, canManageUsers, ROLE_LABEL, type Role } from "@/lib/roles";
 import { useFamily, useFamilyStore } from "@/store/family-store";
 import { useUi } from "@/store/ui-store";
 import { PersonDrawer } from "../person/person-drawer";
@@ -29,9 +38,13 @@ import { PersonForm } from "../person/person-form";
 import { cn } from "../ui/primitives";
 import { BrowserOnly } from "./browser-only";
 import { CommandPalette } from "./command-palette";
+import { useViewer } from "./session";
 
-export const NAV = [
+type NavItem = { href: string; label: string; icon: typeof House; need?: (role: Role) => boolean };
+
+export const NAV: NavItem[] = [
   { href: "/", label: "Home", icon: House },
+  { href: "/fund", label: "Family fund", icon: Wallet },
   { href: "/tree", label: "Family tree", icon: Network },
   { href: "/map", label: "Family map", icon: Orbit },
   { href: "/members", label: "Members", icon: Users },
@@ -40,9 +53,14 @@ export const NAV = [
   { href: "/relations", label: "Relations", icon: HeartHandshake },
   { href: "/timeline", label: "Timeline", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },
-] as const;
+  { href: "/admin/users", label: "Logins", icon: ShieldCheck, need: canManageUsers },
+];
 
-const MOBILE_NAV = ["/", "/tree", "/members", "/birthdays"];
+export function navFor(role: Role) {
+  return NAV.filter((n) => !n.need || n.need(role));
+}
+
+const MOBILE_NAV = ["/", "/tree", "/members", "/fund"];
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -113,10 +131,23 @@ function BrandContent() {
 }
 
 function SideNav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <BrowserOnly fallback={<SideNavLinks items={NAV.filter((n) => !n.need)} onNavigate={onNavigate} />}>
+      <RoleNav onNavigate={onNavigate} />
+    </BrowserOnly>
+  );
+}
+
+function RoleNav({ onNavigate }: { onNavigate?: () => void }) {
+  const viewer = useViewer();
+  return <SideNavLinks items={navFor(viewer.role)} onNavigate={onNavigate} />;
+}
+
+function SideNavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-col gap-1">
-      {NAV.map((item) => {
+      {items.map((item) => {
         const active = isActive(pathname, item.href);
         const Icon = item.icon;
         return (
@@ -175,8 +206,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Brand />
         </div>
         <SideNav />
-        <div className="mt-auto rounded-2xl border border-line bg-surface-2 p-3 text-xs text-muted">
-          Press <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono">Ctrl K</kbd> to search anyone in the family.
+        <div className="mt-auto">
+          <BrowserOnly fallback={<div className="skeleton h-[68px] rounded-2xl" />}>
+            <UserCard />
+          </BrowserOnly>
         </div>
       </aside>
 
@@ -204,7 +237,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <X size={20} />
                 </button>
               </div>
-              <SideNav onNavigate={() => setMenuOpen(false)} />
+              <div className="scroll-thin -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+                <SideNav onNavigate={() => setMenuOpen(false)} />
+              </div>
+              <div className="pt-3">
+                <BrowserOnly>
+                  <UserCard />
+                </BrowserOnly>
+              </div>
             </motion.aside>
           </>
         )}
@@ -229,13 +269,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <kbd className="ml-auto hidden rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] sm:block">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <button
-              onClick={() => openForm({ mode: "add" })}
-              className="flex h-11 items-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-white shadow-[0_6px_20px_-8px_var(--accent)] transition hover:bg-accent-2 active:scale-95 dark:text-[#06231b] sm:px-4"
-            >
-              <UserPlus size={18} />
-              <span className="hidden sm:inline">Add member</span>
-            </button>
+            <BrowserOnly>
+              <SaveIndicator />
+              <AddMemberButton onClick={() => openForm({ mode: "add" })} />
+            </BrowserOnly>
             <ThemeToggle />
           </div>
         </header>
@@ -264,7 +301,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cn("flex h-12 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium", active ? "text-accent" : "text-muted")}
               >
                 <Icon size={20} />
-                {item.label === "Family tree" ? "Tree" : item.label}
+                {item.label === "Family tree" ? "Tree" : item.label === "Family fund" ? "Fund" : item.label}
               </Link>
             );
           })}
@@ -283,6 +320,91 @@ export function AppShell({ children }: { children: ReactNode }) {
         <PersonForm />
         <CommandPalette />
       </BrowserOnly>
+    </div>
+  );
+}
+
+function AddMemberButton({ onClick }: { onClick: () => void }) {
+  const viewer = useViewer();
+  if (!canEditTree(viewer.role)) return null;
+  return (
+    <button
+      onClick={onClick}
+      className="flex h-11 items-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-white shadow-[0_6px_20px_-8px_var(--accent)] transition hover:bg-accent-2 active:scale-95 dark:text-[#06231b] sm:px-4"
+    >
+      <UserPlus size={18} />
+      <span className="hidden sm:inline">Add member</span>
+    </button>
+  );
+}
+
+function SaveIndicator() {
+  const save = useUi((s) => s.save);
+  const setSave = useUi((s) => s.setSave);
+  useEffect(() => {
+    if (save.state !== "saved") return;
+    const t = setTimeout(() => setSave({ state: "idle" }), 2000);
+    return () => clearTimeout(t);
+  }, [save, setSave]);
+  if (save.state === "idle") return null;
+  const map = {
+    saving: { icon: <LoaderCircle size={16} className="animate-spin" />, text: "Saving…", cls: "text-muted" },
+    saved: { icon: <CircleCheck size={16} />, text: "Saved", cls: "text-accent" },
+    error: { icon: <CircleAlert size={16} />, text: save.message ?? "Not saved", cls: "text-danger" },
+  } as const;
+  const m = map[save.state];
+  return (
+    <button
+      onClick={() => save.state === "error" && setSave({ state: "idle" })}
+      className={cn("flex h-11 max-w-[14rem] items-center gap-1.5 rounded-xl px-2 text-sm font-medium", m.cls)}
+      role="status"
+      title={save.state === "error" ? `${m.text} (click to dismiss)` : m.text}
+    >
+      {m.icon}
+      <span className="hidden truncate sm:inline">{m.text}</span>
+    </button>
+  );
+}
+
+function UserCard() {
+  const viewer = useViewer();
+  const index = useFamily();
+  const person = viewer.personId ? index.byId.get(viewer.personId) : undefined;
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 p-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent">
+          {(person?.name ?? viewer.name).slice(0, 1).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-sm font-medium">{person?.name ?? viewer.name}</span>
+          <span className="block truncate text-xs text-muted">
+            @{viewer.username} · {ROLE_LABEL[viewer.role]}
+          </span>
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Link
+          href="/account"
+          className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface text-xs font-medium hover:bg-surface-2"
+        >
+          <KeyRound size={14} /> Password
+        </Link>
+        <button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await authClient.signOut();
+            // A full page load drops the family data held in memory.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign("/login");
+          }}
+          className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface text-xs font-medium hover:bg-surface-2 disabled:opacity-60"
+        >
+          <LogOut size={14} /> Sign out
+        </button>
+      </div>
     </div>
   );
 }

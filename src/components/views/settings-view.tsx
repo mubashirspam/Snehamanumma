@@ -1,11 +1,15 @@
 "use client";
 
 import { Download, FileSpreadsheet, Monitor, Moon, RotateCcw, Sun, Upload } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { type ReactNode, useRef, useState } from "react";
 import { importFamilySheets } from "@/lib/import-sheet";
 import type { Person } from "@/lib/types";
+import { saveFamilyName } from "@/app/actions/family";
+import { canEditTree, canManageUsers } from "@/lib/roles";
 import { useFamily, useFamilyStore } from "@/store/family-store";
+import { useViewer } from "../shell/session";
 import { Button, PageHeader, Segmented } from "../ui/primitives";
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -50,7 +54,10 @@ export function SettingsView() {
   const settings = useFamilyStore((s) => s.settings);
   const setSettings = useFamilyStore((s) => s.setSettings);
   const replaceAll = useFamilyStore((s) => s.replaceAll);
-  const resetFamily = useFamilyStore((s) => s.resetFamily);
+  const router = useRouter();
+  const viewer = useViewer();
+  const canEdit = canEditTree(viewer.role);
+  const isAdmin = canManageUsers(viewer.role);
   const fileRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -100,13 +107,21 @@ export function SettingsView() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader eyebrow="Preferences" title="Settings" subtitle="Everything is saved in this browser." />
+      <PageHeader eyebrow="Preferences" title="Settings" subtitle="The family is saved on the server. View preferences are saved in this browser." />
 
       <section className="card mb-5 px-5 py-1">
         <Row title="Family name" hint="Shown in the sidebar and on the home page.">
           <input
             value={familyName}
             onChange={(e) => setFamilyName(e.target.value)}
+            onBlur={(e) => {
+              if (!canEdit) return;
+              saveFamilyName(e.target.value).then(
+                () => setMessage("Family name saved."),
+                (err: Error) => setMessage(err.message),
+              );
+            }}
+            readOnly={!canEdit}
             className="h-11 w-56 rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-accent"
           />
         </Row>
@@ -173,7 +188,7 @@ export function SettingsView() {
             <FileSpreadsheet size={16} /> Download form
           </a>
         </Row>
-        <Row title="Load filled forms" hint="Pick one or more filled sheets. They are merged and replace the current family.">
+        {isAdmin && <Row title="Load filled forms" hint="Pick one or more filled sheets. They are merged and replace the current family.">
           <input
             ref={sheetRef}
             type="file"
@@ -187,7 +202,7 @@ export function SettingsView() {
             }}
           />
           <Button onClick={() => sheetRef.current?.click()}><Upload size={16} /> Import sheets</Button>
-        </Row>
+        </Row>}
         {report && (
           <div className="mb-4 rounded-xl border border-line bg-surface-2 p-4 text-sm" role="status">
             <p className="mb-2 font-medium">{report.title}</p>
@@ -203,7 +218,7 @@ export function SettingsView() {
         <Row title="Back up the family" hint="Download everyone as a JSON file.">
           <Button onClick={exportJson}><Download size={16} /> Export</Button>
         </Row>
-        <Row title="Restore from a file" hint="Replaces the current family with the file's contents.">
+        {isAdmin && <Row title="Restore from a file" hint="Replaces the current family with the file's contents.">
           <input
             ref={fileRef}
             type="file"
@@ -216,18 +231,15 @@ export function SettingsView() {
             }}
           />
           <Button onClick={() => fileRef.current?.click()}><Upload size={16} /> Import</Button>
-        </Row>
-        <Row title="Reset family data" hint="Removes changes made in this browser and reloads the saved family list.">
+        </Row>}
+        <Row title="Reload the family" hint="Fetch the latest family from the server, including changes made by others.">
           <Button
-            variant="danger"
             onClick={() => {
-              if (window.confirm("Reset the family? Changes made in this browser will be lost.")) {
-                resetFamily();
-                setMessage("Family data restored.");
-              }
+              router.refresh();
+              setMessage("Family reloaded.");
             }}
           >
-            <RotateCcw size={16} /> Reset
+            <RotateCcw size={16} /> Reload
           </Button>
         </Row>
         {message && <p className="pb-4 text-sm text-accent" role="status">{message}</p>}

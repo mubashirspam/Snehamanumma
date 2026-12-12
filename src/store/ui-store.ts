@@ -6,7 +6,11 @@ export type FormState =
   | { mode: "edit"; personId: string }
   | { mode: "add"; preset?: { fatherId?: string | null; motherId?: string | null; spouseOf?: string; gender?: "male" | "female" } };
 
+export type SaveStatus = { state: "idle" | "saving" | "saved" | "error"; message?: string };
+
 interface UiState {
+  save: SaveStatus;
+  setSave: (save: SaveStatus) => void;
   selectedId: string | null;
   history: string[];
   paletteOpen: boolean;
@@ -25,6 +29,8 @@ interface UiState {
 }
 
 export const useUi = create<UiState>()((set) => ({
+  save: { state: "idle" },
+  setSave: (save) => set({ save }),
   selectedId: null,
   history: [],
   paletteOpen: false,

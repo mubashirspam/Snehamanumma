@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist, Geist_Mono, Noto_Sans_Malayalam } from "next/font/google";
-import { AppShell } from "@/components/shell/app-shell";
 import { Providers } from "@/components/shell/providers";
 import "./globals.css";
 
@@ -12,6 +11,8 @@ const malayalam = Noto_Sans_Malayalam({ variable: "--font-malayalam", subsets: [
 export const metadata: Metadata = {
   title: { default: "Snehamanumma · Family Tree", template: "%s · Snehamanumma" },
   description: "Our family, five generations together — tree, map, birthdays and more.",
+  // Private family site: keep it out of search engines.
+  robots: { index: false, follow: false, nocache: true },
 };
 
 export const viewport: Viewport = {
@@ -29,9 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} ${malayalam.variable} h-full antialiased`}
     >
       <body className="app-backdrop min-h-full">
-        <Providers>
-          <AppShell>{children}</AppShell>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

@@ -18,23 +18,44 @@ newest little ones. Built with Next.js 16, React 19, TypeScript and Tailwind CSS
 - **Profiles**: photo, date of birth, age, next birthday, house, place, job, phone, note,
   parents, spouse, children, siblings and lineage.
 - **Editing**: add / edit / delete members, add a child or spouse, upload photos.
-- **Data**: saved in the browser; export / import JSON; reset to the demo family.
+- **Family fund**: weekly, monthly and one-time collections; payments in (cash / UPI / bank, with UTR); money spent, to whom and for what; who-has-paid grid; full ledger with CSV export.
+- **Private logins**: each member has their own username and password (made by the admin). Nobody can sign up, and the whole site is behind the login.
+- **Roles**: admin (everything), treasurer (fund), tree editor, member (sees the tree, the totals and their own payments).
 - Light & dark themes, Ctrl/⌘ K search, phone-friendly layout.
 
-The data in the app is **demo data**: a seeded, generated family of about 250 people.
+## Setup (Neon + Vercel)
+
+1. Create a free project at neon.tech and copy the **pooled** connection string.
+2. `cp .env.example .env.local` and fill in `DATABASE_URL`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `BETTER_AUTH_URL`.
+3. Create the tables, load the family and make the first admin:
+   ```bash
+   npm install
+   npm run db:migrate
+   npm run db:seed                 # people from src/lib/family-data.ts  (add -- --demo for sample fund data)
+   npm run user:create -- --username admin --name "Your Name" --role admin --password 'choose-one'
+   ```
+4. On Vercel, add the same three variables (with `BETTER_AUTH_URL` set to the live URL) and deploy.
+5. Sign in as admin → **Logins** → make a login for each family member and send it on WhatsApp.
+
+See `docs/FUND-PLAN.md` for the data model and rules.
 
 ## Run locally
 ```bash
-npm install
 npm run dev     # http://localhost:3000
 npm run build && npm start
 ```
 
 ## Project layout
 ```
-src/app/            routes: /, /tree, /map, /members, /branches, /birthdays, /relations, /timeline, /settings
-src/lib/            types, demo data, family index, relationships, tree & radial layouts, dates, colours
-src/store/          zustand stores (family data persisted to localStorage, UI state)
-src/components/     shell, person (avatar, drawer, form), tree (nodes, edges, explorer), views, ui
-docs/PLAN.md        plan, theme and module breakdown
+src/app/(app)/      signed-in routes: /, /tree, /map, /members, …, /fund, /fund/[id], /fund/transactions, /admin/users, /account
+src/app/login/      the sign-in page
+src/proxy.ts        sends signed-out visitors to /login
+src/db/             Drizzle schema and connection (Neon / Postgres)
+src/lib/            types, family index, relationships, layouts, dates, colours, auth, fund rules (lib/fund)
+src/lib/server/     server-only data access: family, fund queries, logins, audit log
+src/store/          zustand stores (family loaded from the server; view settings in localStorage)
+src/components/     shell, person, tree, fund, views, ui
+scripts/            migrate, seed, create-user, Excel template
+drizzle/            SQL migrations
+docs/               PLAN.md, FUND-PLAN.md
 ```

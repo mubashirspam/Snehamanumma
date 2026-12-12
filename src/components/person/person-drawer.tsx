@@ -1,5 +1,7 @@
 "use client";
 
+import { canEditTree } from "@/lib/roles";
+import { useViewer } from "../shell/session";
 import {
   ArrowLeft,
   Baby,
@@ -121,6 +123,7 @@ function Profile({ person }: { person: Person }) {
   const focusPerson = useUi((s) => s.focusPerson);
   const setRelationPair = useUi((s) => s.setRelationPair);
   const deletePerson = useFamilyStore((s) => s.deletePerson);
+  const canEdit = canEditTree(useViewer().role);
 
   const { father, mother } = parentsOf(index, person);
   const spouses = spousesOf(index, person);
@@ -298,7 +301,7 @@ function Profile({ person }: { person: Person }) {
           </Section>
         )}
 
-        <Section title="Manage">
+        {canEdit && <Section title="Manage">
           <div className="grid grid-cols-2 gap-2">
             <Button size="sm" onClick={() => openForm({ mode: "edit", personId: person.id })}><Pencil size={16} /> Edit</Button>
             <Button
@@ -332,7 +335,7 @@ function Profile({ person }: { person: Person }) {
               <Trash2 size={16} /> Delete
             </Button>
           </div>
-        </Section>
+        </Section>}
       </div>
     </div>
   );
