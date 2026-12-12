@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/dates";
 import { formatINR } from "@/lib/fund/money";
 import { categoryLabel, methodLabel, periodLabel, periodShort } from "@/lib/fund/periods";
 import { canManageFund } from "@/lib/roles";
-import { getCollectionDetail } from "@/lib/server/fund";
+import { getCollectionDetail, listGuests } from "@/lib/server/fund";
 
 export const metadata: Metadata = { title: "Collection" };
 
@@ -40,6 +40,7 @@ async function Detail({ params }: { params: PageProps<"/fund/[id]">["params"] })
   const c = d.summary;
   const manager = canManageFund(viewer.role);
   const lite = toLite(c, d.memberIds);
+  const guests = manager ? (await listGuests()).map((g) => ({ id: g.id, name: g.name })) : [];
   const unpaid = d.myDue ? { [c.id]: d.myDue.unpaidPeriods } : undefined;
   const per = c.kind === "weekly" ? " / week" : c.kind === "monthly" ? " / month" : "";
 
@@ -115,7 +116,7 @@ async function Detail({ params }: { params: PageProps<"/fund/[id]">["params"] })
                   {d.grid.map((r) => (
                     <tr key={r.personId} className="border-b border-line last:border-0">
                       <td className="sticky left-0 z-10 max-w-[12rem] truncate bg-surface px-4 py-1.5 font-medium">
-                        <span className={"mr-2 inline-block h-2 w-2 rounded-full " + (r.gender === "female" ? "bg-female" : "bg-male")} aria-hidden />
+                        <span className={"mr-2 inline-block h-2 w-2 rounded-full " + (r.guest ? "border border-muted" : r.gender === "female" ? "bg-female" : "bg-male")} aria-hidden />
                         {r.name}
                       </td>
                       {r.cells.map((cell) => {
@@ -209,7 +210,7 @@ async function Detail({ params }: { params: PageProps<"/fund/[id]">["params"] })
       {manager && (
         <div className="mt-8 border-t border-line pt-6">
           <BrowserOnly>
-            <CollectionAdminActions collection={lite} />
+            <CollectionAdminActions collection={lite} guests={guests} />
           </BrowserOnly>
         </div>
       )}

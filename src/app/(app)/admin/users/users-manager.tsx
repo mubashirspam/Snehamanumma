@@ -7,6 +7,8 @@ import { PersonPicker } from "@/components/person/person-picker";
 import { Button, cn } from "@/components/ui/primitives";
 import { ROLE_HINT, ROLE_LABEL, ROLES, type Role } from "@/lib/roles";
 import { useFamily } from "@/store/family-store";
+import { deleteGuest, linkGuest, renameGuest } from "../../fund/actions";
+import type { GuestView } from "@/lib/server/fund";
 import { createUserAction, deleteUserAction, resetPasswordAction, updateUserAction } from "./actions";
 
 export interface UserRow {
@@ -63,7 +65,7 @@ function CopyButton({ text, label = "Copy login message" }: { text: string; labe
   );
 }
 
-function CreateForm() {
+function CreateForm({ guests }: { guests: GuestView[] }) {
   const index = useFamily();
   const [state, action, pending] = useActionState(createUserAction, null);
   const [personId, setPersonId] = useState<string | null>(null);
@@ -103,6 +105,26 @@ function CreateForm() {
             }}
             placeholder="Choose who this login is for"
           />
+          {guests.length > 0 && (
+            <select
+              aria-label="Or someone not in the tree yet"
+              value={personId?.startsWith("g-") ? personId : ""}
+              onChange={(e) => {
+                const g = guests.find((x) => x.id === e.target.value);
+                setPersonId(g?.id ?? null);
+                if (g) {
+                  setName(g.name);
+                  setUsername(suggestUsername(g.name));
+                }
+              }}
+              className={cn(input, "mt-2 h-11")}
+            >
+              <option value="">…or someone not in the tree yet</option>
+              {guests.map((g) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
+          )}
           <input type="hidden" name="personId" value={personId ?? ""} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -164,9 +186,10 @@ function CreateForm() {
   );
 }
 
-function UserCardRow({ u }: { u: UserRow }) {
+function UserCardRow({ u, guests }: { u: UserRow; guests: GuestView[] }) {
   const index = useFamily();
   const person = u.personId ? index.byId.get(u.personId) : undefined;
+  const guest = u.personId ? guests.find((g) => g.id === u.personId) : undefined;
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
@@ -195,7 +218,7 @@ function UserCardRow({ u }: { u: UserRow }) {
             )}
           </div>
           <div className="text-xs text-muted">
-            @{u.username} · {person ? `Linked to ${person.name}` : "Not linked to the tree"}
+            @{u.username} · {person ? `Linked to ${person.name}` : guest ? `Linked to ${guest.name} (not in the tree yet)` : "Not linked to the tree"}
             {u.lastSeen && <> · active {u.lastSeen.slice(0, 10)}</>}
           </div>
         </div>
@@ -271,19 +294,97 @@ function UserCardRow({ u }: { u: UserRow }) {
   );
 }
 
-export function UsersManager({ users }: { users: UserRow[] }) {
+export function UsersManager({ users, guests }: { users: UserRow[]; guests: GuestView[] }) {
   return (
+    <>
     <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-      <CreateForm />
+      <CreateForm guests={guests} />
       <div>
         <h2 className="mb-3 font-display text-xl font-semibold">
           {users.length} login{users.length === 1 ? "" : "s"}
         </h2>
         <div className="card divide-y divide-line">
           {users.map((u) => (
-            <UserCardRow key={u.id} u={u} />
+            <UserCardRow key={u.id} u={u} guests={guests} />
           ))}
         </div>
+      </div>
+    </div>
+    {guests.length > 0 && <GuestList guests={guests} />}
+    </>
+  );
+}
+
+function GuestRow({ g }: { g: GuestView }) {
+  const [pending, start] = useTransition();
+  const [linking, setLinking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (fn: () => Promise<unknown>) =>
+    start(async () => {
+      setError(null);
+      try {
+        await fn();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Something went wrong.");
+      }
+    });
+  return (
+    <div className="p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-line font-semibold text-muted">{g.name.slice(0, 1)}</span>
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">{g.name}</div>
+          <div className="text-xs text-muted">
+            In {g.collections} collection{g.collections === 1 ? "" : "s"} · {g.payments} payment{g.payments === 1 ? "" : "s"}
+          </div>
+        </div>
+        {pending && <LoaderCircle size={16} className="animate-spin text-muted" />}
+        <Button size="sm" onClick={() => setLinking((v) => !v)}>
+          <UserCheck size={15} /> Link to tree
+        </Button>
+        <Button
+          size="sm"
+          onClick={() => {
+            const name = window.prompt("Name", g.name);
+            if (name && name.trim() !== g.name) run(() => renameGuest(g.id, name));
+          }}
+        >
+          Rename
+        </Button>
+        {g.payments === 0 && (
+          <Button size="sm" variant="danger" onClick={() => window.confirm(`Remove ${g.name}?`) && run(() => deleteGuest(g.id))}>
+            <Trash2 size={15} />
+          </Button>
+        )}
+      </div>
+      {linking && (
+        <div className="mt-3 max-w-md">
+          <p className="mb-1 text-xs text-muted">Who is {g.name} in the family tree? Their payments and login move to that person.</p>
+          <PersonPicker
+            value={null}
+            onChange={(id) => {
+              if (!id) return;
+              setLinking(false);
+              run(() => linkGuest(g.id, id));
+            }}
+            placeholder="Choose the person"
+          />
+        </div>
+      )}
+      {error && <p className="mt-2 text-sm text-danger" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function GuestList({ guests }: { guests: GuestView[] }) {
+  return (
+    <div className="mt-10">
+      <h2 className="font-display text-xl font-semibold">Not in the family tree yet · {guests.length}</h2>
+      <p className="mb-3 text-sm text-muted">These people pay into the fund, but they aren’t in the tree yet. After you add them to the tree, use “Link to tree” here.</p>
+      <div className="card divide-y divide-line">
+        {guests.map((g) => (
+          <GuestRow key={g.id} g={g} />
+        ))}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import { getViewer, requireRole } from "@/lib/dal";
 import { parseRupees } from "@/lib/fund/money";
 import { asKind, CATEGORIES, duePeriods, METHODS, periodsBetween, todayIST } from "@/lib/fund/periods";
-import { canManageFund } from "@/lib/roles";
+import { canManageFund, canManageUsers } from "@/lib/roles";
 import { audit } from "@/lib/server/audit";
 import { formatINR } from "@/lib/fund/money";
 
@@ -223,4 +223,60 @@ export async function markPaid(collectionId: number, period: string, personIds: 
   await audit(viewer.id, "payment.quick", `${c.name} ${period}: ${rows.length} marked paid`);
   refresh();
   return rows.length;
+}
+
+/* ───────────── People not in the tree yet ───────────── */
+
+export async function addGuest(name: string): Promise<{ id: string; name: string }> {
+  const viewer = await requireRole(canManageFund);
+  const clean = name.trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!clean) throw new Error("Enter a name.");
+  const id = `g-${crypto.randomUUID().slice(0, 8)}`;
+  await db.insert(schema.guest).values({ id, name: clean });
+  await audit(viewer.id, "guest.add", clean);
+  return { id, name: clean };
+}
+
+export async function renameGuest(id: string, name: string) {
+  const viewer = await requireRole(canManageFund);
+  const clean = name.trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!clean) throw new Error("Enter a name.");
+  await db.update(schema.guest).set({ name: clean }).where(eq(schema.guest.id, id));
+  await audit(viewer.id, "guest.rename", `${id} → ${clean}`);
+  refresh();
+}
+
+/**
+ * Once someone is added to the family tree, move everything recorded under their
+ * fund-only name (payments, memberships, help received, their login) to the tree person.
+ */
+export async function linkGuest(guestId: string, personId: string) {
+  const viewer = await requireRole(canManageUsers);
+  const [g] = await db.select().from(schema.guest).where(eq(schema.guest.id, guestId));
+  const [p] = await db.select({ id: schema.person.id, name: schema.person.name }).from(schema.person).where(eq(schema.person.id, personId));
+  if (!g || !p) throw new Error("Choose a person from the tree.");
+  await db.transaction(async (tx) => {
+    await tx.update(payment).set({ personId }).where(eq(payment.personId, guestId));
+    const already = await tx.select({ c: collectionMember.collectionId }).from(collectionMember).where(eq(collectionMember.personId, personId));
+    const skip = already.map((a) => a.c);
+    if (skip.length) await tx.delete(collectionMember).where(and(eq(collectionMember.personId, guestId), inArray(collectionMember.collectionId, skip)));
+    await tx.update(collectionMember).set({ personId }).where(eq(collectionMember.personId, guestId));
+    await tx.update(expense).set({ beneficiaryPersonId: personId }).where(eq(expense.beneficiaryPersonId, guestId));
+    await tx.update(schema.user).set({ personId }).where(eq(schema.user.personId, guestId));
+    await tx.delete(schema.guest).where(eq(schema.guest.id, guestId));
+  });
+  await audit(viewer.id, "guest.link", `${g.name} → ${p.name}`);
+  refresh();
+}
+
+export async function deleteGuest(id: string) {
+  const viewer = await requireRole(canManageFund);
+  const pays = await db.select({ id: payment.id }).from(payment).where(eq(payment.personId, id)).limit(1);
+  if (pays.length) throw new Error("This person has payments. Link them to the tree instead of deleting.");
+  await db.transaction(async (tx) => {
+    await tx.delete(collectionMember).where(eq(collectionMember.personId, id));
+    await tx.delete(schema.guest).where(eq(schema.guest.id, id));
+  });
+  await audit(viewer.id, "guest.delete", id);
+  refresh();
 }

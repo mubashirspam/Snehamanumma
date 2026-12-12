@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import {
   type ActionState,
+  addGuest,
   deleteCollection,
   deleteExpense,
   deletePayment,
@@ -33,6 +34,14 @@ export interface CollectionLite {
   status: "active" | "closed";
   description?: string | null;
   memberIds?: string[];
+  /** Names of the people expected to pay (tree people and guests). */
+  members?: { id: string; name: string; guest: boolean }[];
+}
+
+/** Someone in the fund who isn't in the family tree yet. */
+export interface GuestLite {
+  id: string;
+  name: string;
 }
 
 const input = "h-12 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none transition focus:border-accent";
@@ -141,15 +150,15 @@ function Opener({ label, icon, variant = "primary", children, title, wide, size 
 
 /* ───────────── Collection ───────────── */
 
-export function CollectionFormButton({ collection, label = "New collection", variant = "primary" }: { collection?: CollectionLite; label?: string; variant?: "primary" | "outline" | "soft" }) {
+export function CollectionFormButton({ collection, guests = [], label = "New collection", variant = "primary" }: { collection?: CollectionLite; guests?: GuestLite[]; label?: string; variant?: "primary" | "outline" | "soft" }) {
   return (
     <Opener label={label} variant={variant} title={collection ? "Edit collection" : "New collection"} wide icon={collection ? <span /> : undefined}>
-      {(close) => <CollectionForm initial={collection} onDone={close} />}
+      {(close) => <CollectionForm initial={collection} guests={guests} onDone={close} />}
     </Opener>
   );
 }
 
-function CollectionForm({ initial, onDone }: { initial?: CollectionLite; onDone: () => void }) {
+function CollectionForm({ initial, guests, onDone }: { initial?: CollectionLite; guests: GuestLite[]; onDone: () => void }) {
   const { state, formAction, pending } = useForm(saveCollection, onDone);
   const [kind, setKind] = useState<CollectionKind>(initial?.kind ?? "monthly");
   const [voluntary, setVoluntary] = useState(initial ? initial.amountPaise == null : false);
@@ -210,7 +219,7 @@ function CollectionForm({ initial, onDone }: { initial?: CollectionLite; onDone:
       <Field label="Description (optional)">
         <textarea name="description" rows={2} defaultValue={initial?.description ?? ""} placeholder="What is this collection for?" className={cn(input, "h-auto py-3")} />
       </Field>
-      <MemberSelect value={members} onChange={setMembers} />
+      <MemberSelect value={members} onChange={setMembers} guests={guests} />
       {members.map((m) => (
         <input key={m} type="hidden" name="members" value={m} />
       ))}
@@ -219,10 +228,14 @@ function CollectionForm({ initial, onDone }: { initial?: CollectionLite; onDone:
   );
 }
 
-/** Pick who is expected to pay. */
-function MemberSelect({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+/** Pick who is expected to pay: adults in the tree, plus people not in the tree yet. */
+function MemberSelect({ value, onChange, guests: initialGuests }: { value: string[]; onChange: (v: string[]) => void; guests: GuestLite[] }) {
   const index = useFamily();
   const [q, setQ] = useState("");
+  const [guests, setGuests] = useState(initialGuests);
+  const [newName, setNewName] = useState("");
+  const [adding, startAdding] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const adults = useMemo(
     () =>
       index.people
@@ -234,16 +247,36 @@ function MemberSelect({ value, onChange }: { value: string[]; onChange: (v: stri
         .sort((a, b) => (index.generation.get(a.id) ?? 9) - (index.generation.get(b.id) ?? 9) || a.name.localeCompare(b.name)),
     [index],
   );
-  const shown = adults.filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()) || p.house?.toLowerCase().includes(q.trim().toLowerCase()));
+  const query = q.trim().toLowerCase();
+  const shown = adults.filter((p) => !query || p.name.toLowerCase().includes(query) || p.house?.toLowerCase().includes(query));
+  const shownGuests = guests.filter((g) => !query || g.name.toLowerCase().includes(query));
   const set = new Set(value);
   const toggle = (id: string) => onChange(set.has(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const add = () => {
+    const name = newName.trim();
+    if (!name) return;
+    startAdding(async () => {
+      setError(null);
+      try {
+        const g = await addGuest(name);
+        setGuests((list) => [...list, g]);
+        onChange([...value, g.id]);
+        setNewName("");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not add.");
+      }
+    });
+  };
+  const box = (on: boolean) => (
+    <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md border", on ? "border-accent bg-accent text-white" : "border-line")}>{on && <Check size={14} />}</span>
+  );
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
         <span className="text-xs font-medium text-muted">Who should pay · {value.length} chosen</span>
         <span className="flex gap-1">
-          <button type="button" onClick={() => onChange([...new Set([...value, ...shown.map((p) => p.id)])])} className="h-9 rounded-lg px-2 text-xs font-medium text-accent hover:bg-accent-soft">
-            Select {q ? "shown" : "all adults"}
+          <button type="button" onClick={() => onChange([...new Set([...value, ...shown.map((p) => p.id), ...shownGuests.map((g) => g.id)])])} className="h-9 rounded-lg px-2 text-xs font-medium text-accent hover:bg-accent-soft">
+            Select {q ? "shown" : "everyone"}
           </button>
           <button type="button" onClick={() => onChange([])} className="h-9 rounded-lg px-2 text-xs font-medium text-muted hover:bg-surface-2">
             Clear
@@ -251,36 +284,63 @@ function MemberSelect({ value, onChange }: { value: string[]; onChange: (v: stri
         </span>
       </div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or house…" className={cn(input, "mb-2 h-11")} />
-      <div className="scroll-thin grid max-h-64 gap-1 overflow-y-auto rounded-xl border border-line p-1 sm:grid-cols-2">
-        {shown.map((p) => (
-          <button
-            type="button"
-            key={p.id}
-            onClick={() => toggle(p.id)}
-            aria-pressed={set.has(p.id)}
-            className={cn("flex min-h-12 items-center gap-2 rounded-lg px-2 text-left text-sm transition", set.has(p.id) ? "bg-accent-soft" : "hover:bg-surface-2")}
-          >
-            <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md border", set.has(p.id) ? "border-accent bg-accent text-white" : "border-line")}>
-              {set.has(p.id) && <Check size={14} />}
-            </span>
-            <Avatar person={p} size={28} ring={false} />
-            <span className="min-w-0 truncate">{p.name}</span>
-          </button>
-        ))}
-        {!shown.length && <p className="p-3 text-sm text-muted">No one matches.</p>}
+      <div className="scroll-thin max-h-72 overflow-y-auto rounded-xl border border-line p-1">
+        {shownGuests.length > 0 && (
+          <>
+            <div className="px-2 pb-1 pt-2 text-xs font-semibold text-muted">Not in the tree yet</div>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {shownGuests.map((g) => (
+                <button type="button" key={g.id} onClick={() => toggle(g.id)} aria-pressed={set.has(g.id)} className={cn("flex min-h-12 items-center gap-2 rounded-lg px-2 text-left text-sm transition", set.has(g.id) ? "bg-accent-soft" : "hover:bg-surface-2")}>
+                  {box(set.has(g.id))}
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-line text-xs font-semibold text-muted">{g.name.slice(0, 1)}</span>
+                  <span className="min-w-0 truncate">{g.name}</span>
+                </button>
+              ))}
+            </div>
+            <div className="px-2 pb-1 pt-3 text-xs font-semibold text-muted">In the family tree</div>
+          </>
+        )}
+        <div className="grid gap-1 sm:grid-cols-2">
+          {shown.map((p) => (
+            <button type="button" key={p.id} onClick={() => toggle(p.id)} aria-pressed={set.has(p.id)} className={cn("flex min-h-12 items-center gap-2 rounded-lg px-2 text-left text-sm transition", set.has(p.id) ? "bg-accent-soft" : "hover:bg-surface-2")}>
+              {box(set.has(p.id))}
+              <Avatar person={p} size={28} ring={false} />
+              <span className="min-w-0 truncate">{p.name}</span>
+            </button>
+          ))}
+        </div>
+        {!shown.length && !shownGuests.length && <p className="p-3 text-sm text-muted">No one matches.</p>}
       </div>
+      <div className="mt-2 flex gap-2">
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder="Add someone not in the tree yet"
+          className={cn(input, "h-11")}
+        />
+        <Button type="button" onClick={add} disabled={adding || !newName.trim()}>
+          {adding ? <LoaderCircle size={16} className="animate-spin" /> : <Plus size={16} />} Add
+        </Button>
+      </div>
+      {error && <p className="mt-1 text-sm text-danger" role="alert">{error}</p>}
       <p className="mt-1 text-xs text-muted">Leave empty for an open collection anyone can give to.</p>
     </div>
   );
 }
 
-export function CollectionAdminActions({ collection }: { collection: CollectionLite }) {
+export function CollectionAdminActions({ collection, guests = [] }: { collection: CollectionLite; guests?: GuestLite[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <CollectionFormButton collection={collection} label="Edit" variant="outline" />
+      <CollectionFormButton collection={collection} guests={guests} label="Edit" variant="outline" />
       <Button
         disabled={pending}
         onClick={() => start(() => setCollectionStatus(collection.id, collection.status === "active" ? "closed" : "active"))}
@@ -356,6 +416,7 @@ function PaymentForm({ collections, manager, unpaid, preset, onDone }: { collect
   const { state, formAction, pending } = useForm(savePayment, onDone);
   const [collectionId, setCollectionId] = useState(preset?.collectionId ?? collections[0].id);
   const [personId, setPersonId] = useState<string | null>(preset?.personId ?? null);
+  const [anyone, setAnyone] = useState(false);
   const c = collections.find((x) => x.id === collectionId) ?? collections[0];
   const options = useMemo(() => periodOptions(c), [c]);
   const today = todayIST();
@@ -389,7 +450,21 @@ function PaymentForm({ collections, manager, unpaid, preset, onDone }: { collect
       {manager && (
         <div>
           <span className="mb-1 block text-xs font-medium text-muted">Paid by</span>
-          <PersonPicker value={personId} onChange={setPersonId} placeholder="Choose who paid" />
+          {c.members?.length && !anyone ? (
+            <select value={personId ?? ""} onChange={(e) => setPersonId(e.target.value || null)} className={input} required>
+              <option value="">Choose who paid</option>
+              {c.members.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          ) : (
+            <PersonPicker value={personId} onChange={setPersonId} placeholder="Choose who paid" />
+          )}
+          {c.members?.length ? (
+            <button type="button" onClick={() => { setAnyone((v) => !v); setPersonId(null); }} className="mt-1 h-9 text-xs font-medium text-accent">
+              {anyone ? "Choose from this collection's members" : "Someone else from the family tree"}
+            </button>
+          ) : null}
           <input type="hidden" name="personId" value={personId ?? ""} />
         </div>
       )}

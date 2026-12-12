@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/dates";
 import { formatINR } from "@/lib/fund/money";
 import { categoryLabel, KIND_LABEL, periodLabel } from "@/lib/fund/periods";
 import { canManageFund } from "@/lib/roles";
-import { getFundOverview } from "@/lib/server/fund";
+import { getFundOverview, listGuests } from "@/lib/server/fund";
 
 export const metadata: Metadata = { title: "Family fund" };
 
@@ -38,8 +38,8 @@ export default function FundPage() {
 
 async function Overview() {
   const viewer = await requireViewer();
-  const data = await getFundOverview(viewer);
   const manager = canManageFund(viewer.role);
+  const [data, guests] = await Promise.all([getFundOverview(viewer), manager ? listGuests() : Promise.resolve([])]);
   const lites = data.collections.map((c) => toLite(c));
   const unpaid = Object.fromEntries(data.myDues.map((d) => [d.collectionId, d.unpaidPeriods]));
   const owed = data.myDues.reduce((s, d) => s + d.outstandingPaise, 0);
@@ -53,7 +53,7 @@ async function Overview() {
             <>
               <PaymentFormButton collections={lites} manager />
               <ExpenseFormButton collections={lites} />
-              <CollectionFormButton variant="outline" />
+              <CollectionFormButton variant="outline" guests={guests.map((g) => ({ id: g.id, name: g.name }))} />
             </>
           ) : (
             <PaymentFormButton collections={lites} manager={false} unpaid={unpaid} label="I paid — tell the treasurer" />

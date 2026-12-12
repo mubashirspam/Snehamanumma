@@ -4,18 +4,50 @@ import { db, schema } from "@/db";
 import { asKind, type CollectionKind, duePeriods, periodOf, todayIST } from "@/lib/fund/periods";
 import { canManageFund, type Viewer } from "@/lib/roles";
 
-const { collection, collectionMember, payment, expense, person, user } = schema;
+const { collection, collectionMember, payment, expense, person, user, guest } = schema;
 
 export interface PersonName {
   id: string;
   name: string;
   gender: "male" | "female";
   house: string | null;
+  /** Not in the family tree yet (a fund-only name). */
+  guest: boolean;
 }
 
+/** Names for tree people and fund-only guests, by id. */
 export async function loadNames(): Promise<Map<string, PersonName>> {
-  const rows = await db.select({ id: person.id, name: person.name, gender: person.gender, house: person.house }).from(person);
-  return new Map(rows.map((r) => [r.id, { ...r, gender: r.gender === "female" ? "female" : "male" }]));
+  const [rows, guests] = await Promise.all([
+    db.select({ id: person.id, name: person.name, gender: person.gender, house: person.house }).from(person),
+    db.select({ id: guest.id, name: guest.name }).from(guest),
+  ]);
+  const map = new Map<string, PersonName>(rows.map((r) => [r.id, { ...r, gender: r.gender === "female" ? "female" : "male", guest: false }]));
+  for (const g of guests) map.set(g.id, { id: g.id, name: g.name, gender: "male", house: null, guest: true });
+  return map;
+}
+
+export interface GuestView {
+  id: string;
+  name: string;
+  note: string | null;
+  collections: number;
+  payments: number;
+}
+
+export async function listGuests(): Promise<GuestView[]> {
+  const [guests, members, pays] = await Promise.all([
+    db.select().from(guest).orderBy(guest.name),
+    db.select({ personId: collectionMember.personId }).from(collectionMember),
+    db.select({ personId: payment.personId }).from(payment),
+  ]);
+  const count = (list: { personId: string }[], id: string) => list.filter((x) => x.personId === id).length;
+  return guests.map((g) => ({ id: g.id, name: g.name, note: g.note, collections: count(members, g.id), payments: count(pays, g.id) }));
+}
+
+export interface MemberName {
+  id: string;
+  name: string;
+  guest: boolean;
 }
 
 export interface CollectionSummary {
@@ -28,6 +60,7 @@ export interface CollectionSummary {
   status: "active" | "closed";
   description: string | null;
   memberCount: number;
+  members: MemberName[];
   collectedPaise: number;
   spentPaise: number;
   /** What members should have paid by today; null for voluntary collections. */
@@ -101,7 +134,7 @@ function perPersonPeriod(rows: PaymentRow[]) {
   return map;
 }
 
-function summarise(c: CollectionRow, members: string[], pays: PaymentRow[], spent: number, today: string): CollectionSummary {
+function summarise(c: CollectionRow, members: string[], pays: PaymentRow[], spent: number, today: string, names: Map<string, PersonName>): CollectionSummary {
   const kind = asKind(c.kind);
   const due = duePeriods(c, today);
   const verified = pays.filter((p) => p.status === "verified");
@@ -120,6 +153,9 @@ function summarise(c: CollectionRow, members: string[], pays: PaymentRow[], spen
     status: c.status === "closed" ? "closed" : "active",
     description: c.description,
     memberCount: members.length,
+    members: members
+      .map((id) => ({ id, name: names.get(id)?.name ?? "Unknown", guest: names.get(id)?.guest ?? false }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     collectedPaise: verified.reduce((s, p) => s + p.amountPaise, 0),
     spentPaise: spent,
     expectedPaise: c.amountPaise != null && members.length ? c.amountPaise * due.length * members.length : null,
@@ -235,7 +271,7 @@ export async function getFundOverview(viewer: Viewer): Promise<FundOverview> {
       .from(expense)
       .groupBy(expense.category),
   ]);
-  const collections = cols.map((c) => summarise(c, membersOf.get(c.id) ?? [], paysOf.get(c.id) ?? [], spentOf.get(c.id) ?? 0, today));
+  const collections = cols.map((c) => summarise(c, membersOf.get(c.id) ?? [], paysOf.get(c.id) ?? [], spentOf.get(c.id) ?? 0, today, names));
   const collectedPaise = pays.filter((p) => p.status === "verified").reduce((s, p) => s + p.amountPaise, 0);
   const spentPaise = [...spentOf.values()].reduce((s, v) => s + v, 0);
   const pid = viewer.personId;
@@ -271,6 +307,7 @@ export interface GridRow {
   name: string;
   gender: "male" | "female";
   house: string | null;
+  guest: boolean;
   cells: { period: string; paidPaise: number; pending: boolean }[];
   paidPaise: number;
   outstandingPaise: number;
@@ -302,7 +339,7 @@ export async function getCollectionDetail(id: number, viewer: Viewer): Promise<C
   const memberIds = members.map((m) => m.personId);
   const colNames = new Map([[c.id, c.name]]);
   const spent = exps.reduce((s, e) => s + e.amountPaise, 0);
-  const summary = summarise(c, memberIds, pays, spent, today);
+  const summary = summarise(c, memberIds, pays, spent, today, names);
   const allPeriods = duePeriods(c, today);
   const gridPeriods = allPeriods.slice(-12);
   let grid: GridRow[] | null = null;
@@ -319,6 +356,7 @@ export async function getCollectionDetail(id: number, viewer: Viewer): Promise<C
           name: n?.name ?? "Unknown",
           gender: n?.gender ?? "male",
           house: n?.house ?? null,
+          guest: n?.guest ?? false,
           cells: gridPeriods.map((k) => ({ period: k, paidPaise: byPerson.get(pid)?.get(k) ?? 0, pending: pendingKeys.has(`${pid}|${k}`) })),
           paidPaise: due.paidPaise,
           outstandingPaise: memberIds.includes(pid) ? due.outstandingPaise : 0,

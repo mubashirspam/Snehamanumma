@@ -7,6 +7,7 @@ import { BrowserOnly } from "@/components/shell/browser-only";
 import { PageHeader } from "@/components/ui/primitives";
 import { requireViewer } from "@/lib/dal";
 import { asRole, canManageUsers } from "@/lib/roles";
+import { listGuests } from "@/lib/server/fund";
 import { UsersManager, type UserRow } from "./users-manager";
 
 export const metadata: Metadata = { title: "Logins" };
@@ -27,10 +28,11 @@ async function Users() {
   if (!canManageUsers(viewer.role)) {
     return <p className="card p-5 text-muted">Only the admin can manage logins.</p>;
   }
-  const [users, sessions, log] = await Promise.all([
+  const [users, sessions, log, guests] = await Promise.all([
     db.select().from(schema.user).orderBy(schema.user.name),
     db.select({ userId: schema.session.userId, updatedAt: schema.session.updatedAt }).from(schema.session).where(gt(schema.session.expiresAt, new Date())),
     db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.createdAt)).limit(40),
+    listGuests(),
   ]);
   const lastSeen = new Map<string, string>();
   for (const s of sessions) {
@@ -51,7 +53,7 @@ async function Users() {
   return (
     <>
       <BrowserOnly>
-        <UsersManager users={rows} />
+        <UsersManager users={rows} guests={guests} />
       </BrowserOnly>
       <h2 className="mb-3 mt-10 font-display text-xl font-semibold">Recent activity</h2>
       <div className="card divide-y divide-line text-sm">

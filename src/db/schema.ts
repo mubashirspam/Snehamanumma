@@ -176,3 +176,11 @@ export const auditLog = pgTable("audit_log", {
   detail: text("detail"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** People in a fund collection who aren't in the family tree yet. Ids start with "g-". */
+export const guest = pgTable("guest", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

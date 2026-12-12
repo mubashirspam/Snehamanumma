@@ -19,6 +19,7 @@ newest little ones. Built with Next.js 16, React 19, TypeScript and Tailwind CSS
   parents, spouse, children, siblings and lineage.
 - **Editing**: add / edit / delete members, add a child or spouse, upload photos.
 - **Family fund**: weekly, monthly and one-time collections; payments in (cash / UPI / bank, with UTR); money spent, to whom and for what; who-has-paid grid; full ledger with CSV export.
+- **People not in the tree yet** can still be in a collection; link them to the tree later (Logins page).
 - **Private logins**: each member has their own username and password (made by the admin). Nobody can sign up, and the whole site is behind the login.
 - **Roles**: admin (everything), treasurer (fund), tree editor, member (sees the tree, the totals and their own payments).
 - Light & dark themes, Ctrl/⌘ K search, phone-friendly layout.
@@ -33,6 +34,7 @@ newest little ones. Built with Next.js 16, React 19, TypeScript and Tailwind CSS
    npm run db:migrate
    npm run db:seed                 # people from src/lib/family-data.ts  (add -- --demo for sample fund data)
    npm run user:create -- --username admin --name "Your Name" --role admin --password 'choose-one'
+   npm run fund:sahara             # the ₹10 Sahara Bharat weekly fund with its 25 people
    ```
 4. On Vercel, add the same three variables (with `BETTER_AUTH_URL` set to the live URL) and deploy.
 5. Sign in as admin → **Logins** → make a login for each family member and send it on WhatsApp.
